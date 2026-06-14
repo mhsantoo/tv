@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StreamBD — Live TV</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;700&display=swap');
+
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --surface2: #1a1d24;
+    --border: #252830;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --red: #ef4444;
+    --green: #22c55e;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* HEADER */
+  header {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,12,16,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex; align-items: center; gap: 20px;
+    height: 56px;
+  }
+
+  .logo {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700; font-size: 20px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    white-space: nowrap;
+  }
+
+  .live-dot {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+    color: var(--red);
+    background: rgba(239,68,68,0.12);
+    border: 1px solid rgba(239,68,68,0.25);
+    border-radius: 20px; padding: 3px 10px;
+  }
+
+  .live-dot::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%; background: var(--red);
+    animation: pulse 1.4s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  .search-wrap { flex: 1; max-width: 400px; margin-left: auto; }
+
+  .search-wrap input {
+    width: 100%; background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 16px;
+    color: var(--text); font-size: 13px;
+    outline: none; transition: border-color 0.2s;
+  }
+
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap input::placeholder { color: var(--muted); }
+
+  /* LAYOUT */
+  .app { display: flex; height: calc(100vh - 56px); }
+
+  /* SIDEBAR */
+  .sidebar {
+    width: 260px; flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  .cats {
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+
+  .cat-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 6px; padding: 4px 10px;
+    font-size: 11px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s;
+  }
+
+  .cat-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .cat-btn.active {
+    background: rgba(0,212,255,0.1);
+    border-color: var(--accent); color: var(--accent);
+  }
+
+  .channel-list { flex: 1; overflow-y: auto; padding: 8px; }
+
+  .channel-list::-webkit-scrollbar { width: 4px; }
+  .channel-list::-webkit-scrollbar-track { background: transparent; }
+  .channel-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .ch-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px; border-radius: 8px;
+    cursor: pointer; transition: background 0.15s;
+    border: 1px solid transparent;
+  }
+
+  .ch-item:hover { background: var(--surface2); }
+  .ch-item.active {
+    background: rgba(0,212,255,0.08);
+    border-color: rgba(0,212,255,0.2);
+  }
+
+  .ch-logo {
+    width: 36px; height: 36px; border-radius: 6px;
+    object-fit: contain; background: var(--surface2);
+    flex-shrink: 0;
+  }
+
+  .ch-info { min-width: 0; }
+  .ch-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch-group { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  /* MAIN */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* PLAYER */
+  .player-wrap {
+    background: #000;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  #player {
+    width: 100%; aspect-ratio: 16/9;
+    max-height: 55vh;
+    display: block; background: #000;
+  }
+
+  .player-overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    justify-content: center; align-items: center;
+    gap: 12px;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(4px);
+  }
+
+  .player-overlay.hidden { display: none; }
+
+  .player-msg {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 15px; color: var(--muted);
+    text-align: center;
+  }
+
+  .player-msg strong { display: block; font-size: 22px; color: var(--text); margin-bottom: 8px; }
+
+  /* NOW PLAYING BAR */
+  .now-bar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .now-logo {
+    width: 40px; height: 40px; border-radius: 8px;
+    object-fit: contain; background: var(--surface2);
+  }
+
+  .now-meta { flex: 1; }
+  .now-name { font-size: 14px; font-weight: 600; }
+  .now-group { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .status-badge {
+    font-size: 11px; font-weight: 600;
+    padding: 4px 10px; border-radius: 20px;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+
+  .status-badge.live {
+    background: rgba(239,68,68,0.12);
+    border: 1px solid rgba(239,68,68,0.3);
+    color: var(--red);
+  }
+
+  .status-badge.live::before {
+    content: '';
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--red);
+    animation: pulse 1.4s infinite;
+  }
+
+  .copy-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted); padding: 6px 12px; border-radius: 6px;
+    font-size: 12px; cursor: pointer; transition: all 0.15s;
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* GRID */
+  .grid-wrap { flex: 1; overflow-y: auto; padding: 16px; }
+  .grid-wrap::-webkit-scrollbar { width: 4px; }
+  .grid-wrap::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .section-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted); text-transform: uppercase;
+    margin: 8px 0 12px;
+  }
+
+  .ch-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+
+  .grid-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 10px;
+    display: flex; flex-direction: column;
+    align-items: center; gap: 8px;
+    cursor: pointer; transition: all 0.15s;
+    text-align: center;
+  }
+
+  .grid-card:hover {
+    background: var(--surface2);
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,212,255,0.1);
+  }
+
+  .grid-logo {
+    width: 48px; height: 48px; border-radius: 8px;
+    object-fit: contain; background: var(--surface2);
+  }
+
+  .grid-name {
+    font-size: 11px; font-weight: 500;
+    line-height: 1.3;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .grid-group {
+    font-size: 10px; color: var(--muted);
+  }
+
+  /* NO RESULTS */
+  .no-results {
+    display: none; flex-direction: column; align-items: center;
+    justify-content: center; padding: 60px 20px;
+    color: var(--muted); text-align: center;
+  }
+
+  .no-results svg { opacity: 0.3; margin-bottom: 16px; }
+
+  /* RESPONSIVE */
+  @media (max-width: 768px) {
+    .app { flex-direction: column; height: auto; }
+    .sidebar { width: 100%; height: auto; }
+    .channel-list { max-height: 200px; }
+    #player { max-height: 40vw; }
+    .main { height: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">StreamBD</div>
+  <div class="live-dot">LIVE</div>
+  <div class="search-wrap">
+    <input type="text" id="searchInput" placeholder="চ্যানেল খুঁজুন... (Search channels)">
+  </div>
+</header>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="cats" id="catBar">
+      <button class="cat-btn active" data-cat="All">All</button>
+    </div>
+    <div class="channel-list" id="channelList"></div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="player-wrap">
+      <video id="player" controls playsinline></video>
+      <div class="player-overlay" id="playerOverlay">
+        <div class="player-msg">
+          <strong>StreamBD Live TV</strong>
+          বাম দিক থেকে চ্যানেল সিলেক্ট করুন
+        </div>
+      </div>
+    </div>
+
+    <div class="now-bar">
+      <img class="now-logo" id="nowLogo" src="" alt="" onerror="this.style.display='none'">
+      <div class="now-meta">
+        <div class="now-name" id="nowName">কোনো চ্যানেল সিলেক্ট হয়নি</div>
+        <div class="now-group" id="nowGroup">একটি চ্যানেলে ক্লিক করুন</div>
+      </div>
+      <span class="status-badge live" id="statusBadge" style="display:none">LIVE</span>
+      <button class="copy-btn" id="copyBtn" onclick="copyUrl()" style="display:none">URL কপি</button>
+    </div>
+
+    <div class="grid-wrap" id="gridWrap">
+      <div class="no-results" id="noResults">
+        <svg width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        কোনো চ্যানেল পাওয়া যায়নি
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.7/dist/hls.min.js"></script>
+<script>
+// ── CHANNEL DATA ──────────────────────────────────────────────
+const channels = [
+  // Bangla / BD
+  {name:"Deepto TV",logo:"https://upload.wikimedia.org/wikipedia/en/3/31/Deepto_TV_logo.png",group:"Entertainment",url:"https://byphdgllyk.gpcdn.net/hls/deeptotv/0_1/index.m3u8"},
+  {name:"Deshe Bideshe",logo:"https://pbs.twimg.com/profile_images/739539785304281088/zMwNO936_400x400.jpg",group:"Bangla",url:"https://dbcanada.sonarbanglatv.com/deshebideshe/dbtv/index.m3u8"},
+  {name:"BBC News",logo:"https://seeklogo.com/images/B/bbc-news-logo-8648ABD044-seeklogo.com.png",group:"News",url:"https://cdn4.skygo.mn/live/disk1/BBC_News/HLSv3-FTA/BBC_News-avc1_3000000=8-mp4a_208000_eng=2.m3u8"},
+  {name:"Music Bangla",logo:"https://static.wikia.nocookie.net/logopedia/images/7/75/Music_Bangla_new.jpeg",group:"Music",url:"http://live.matribhumitv.com/music-bangla/index.m3u8"},
+  {name:"MY TV",logo:"https://raw.githubusercontent.com/subirkumarpaul/Logo/main/My%20TV.svg.png",group:"Bangla",url:"https://mytvbangla.com/0.m3u8"},
+  {name:"Maasranga HD",logo:"https://static.wikia.nocookie.net/etv-gspn-bangla/images/a/a3/Maasranga_TV_HD_logo.png",group:"Entertainment",url:"http://mtv.sunplex.live/MAASRANGA-TV/index.m3u8"},
+  {name:"Somoy TV",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1735560559088.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1702/output/index.m3u8"},
+  {name:"Jamuna TV",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1735560213832.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1701/output/index.m3u8"},
+  {name:"DBC News HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770186306600.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1728/output/index.m3u8"},
+  {name:"Maasranga TV",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1773680325498.png",group:"Entertainment",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1722/output/index.m3u8"},
+  {name:"Ekattor HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1739963327549.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1705/output/index.m3u8"},
+  {name:"Channel 24 HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1735556516924.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1703/output/index.m3u8"},
+  {name:"ATN News",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1739962961772.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1706/output/index.m3u8"},
+  {name:"News 24 HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770186895850.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1708/output/index.m3u8"},
+  {name:"Star News",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770189826301.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1710/output/index.m3u8"},
+  {name:"Islamic TV",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1772728412891.png",group:"Islamic",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1724/output/index.m3u8"},
+  {name:"Deepto TV HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1742713000749.png",group:"Entertainment",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1711/output/index.m3u8"},
+  {name:"Channel 9 HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770188008067.png",group:"Entertainment",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1729/output/index.m3u8"},
+  {name:"SRK TV",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1746005940155.png",group:"Entertainment",url:"https://srknowapp.ncare.live/srktvhlswodrm/srktv.stream/playlist.m3u8"},
+  {name:"Channel I HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1740567626692.png",group:"Entertainment",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1723/output/index.m3u8"},
+  {name:"Cineedge HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770347851305.png",group:"Movies",url:"https://nomawnoijl.gpcdn.net/akash/cineedge/playlist.m3u8"},
+  {name:"Uniques HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770347327658.png",group:"Movies",url:"https://nomawnoijl.gpcdn.net/akash/uniques/playlist.m3u8"},
+  {name:"Superrix HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770348388925.png",group:"Movies",url:"https://nomawnoijl.gpcdn.net/akash/superrix/playlist.m3u8"},
+  {name:"Bangla Vision",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1735561344354.png",group:"Entertainment",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1715/output/index.m3u8"},
+  {name:"NTV",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1735560841094.png",group:"Entertainment",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1716/output/index.m3u8"},
+  {name:"Screem",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770312098339.png",group:"Movies",url:"https://nomawnoijl.gpcdn.net/akash/screem/playlist.m3u8"},
+  {name:"Sports Legends",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770377900139.png",group:"Sports",url:"https://nomawnoijl.gpcdn.net/akash/sportslegends/playlist.m3u8"},
+  {name:"Flash Guys HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770378074527.png",group:"Sports",url:"https://nomawnoijl.gpcdn.net/akash/flashguys/playlist.m3u8"},
+  {name:"BuddyStar HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770379038530.png",group:"Kids",url:"https://nomawnoijl.gpcdn.net/akash/buddystar/playlist.m3u8"},
+  {name:"Luxel HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770378560772.png",group:"Infotainment",url:"https://nomawnoijl.gpcdn.net/akash/luxell/playlist.m3u8"},
+  {name:"Joy",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770378874717.png",group:"Kids",url:"https://nomawnoijl.gpcdn.net/akash/joy/playlist.m3u8"},
+  {name:"Funny Junior HD",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770379573329.png",group:"Kids",url:"https://nomawnoijl.gpcdn.net/akash/funnyjunior/playlist.m3u8"},
+  {name:"Crimes",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770380126540.png",group:"Movies",url:"https://nomawnoijl.gpcdn.net/akash/crimes/playlist.m3u8"},
+  {name:"True Stories",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770380306806.png",group:"Movies",url:"https://nomawnoijl.gpcdn.net/akash/truestories/playlist.m3u8"},
+  {name:"Intelligence",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770380460488.png",group:"Movies",url:"https://nomawnoijl.gpcdn.net/akash/intelligence/playlist.m3u8"},
+  {name:"Sports Range",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770380601958.png",group:"Sports",url:"https://nomawnoijl.gpcdn.net/akash/sportrange/playlist.m3u8"},
+  {name:"Thunder Er",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770380791303.png",group:"Sports",url:"https://nomawnoijl.gpcdn.net/akash/thunder/playlist.m3u8"},
+  {name:"Fighters",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770380942670.png",group:"Sports",url:"https://nomawnoijl.gpcdn.net/akash/fighter/playlist.m3u8"},
+  {name:"Smarty",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770381107924.png",group:"Kids",url:"https://nomawnoijl.gpcdn.net/akash/smarty/playlist.m3u8"},
+  {name:"Lucky Family",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770381248531.png",group:"Kids",url:"https://nomawnoijl.gpcdn.net/akash/luckyfamily/playlist.m3u8"},
+  {name:"Kids Stars",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1770381398090.png",group:"Kids",url:"https://nomawnoijl.gpcdn.net/akash/kidsstars/playlist.m3u8"},
+  {name:"BTV",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1778082545894.png",group:"Entertainment",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1709/output/index.m3u8"},
+  {name:"Al Jazeera",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1777454219313.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1721/output/index.m3u8"},
+  {name:"Party Universe",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1778083145889.png",group:"Music",url:"https://nomawnoijl.gpcdn.net/akash/partyuniverse/playlist.m3u8"},
+  {name:"Al Quran",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1778086065071.png",group:"Islamic",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1713/output/index.m3u8"},
+  {name:"Independent TV",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1778087037971.png",group:"News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1704/output/index.m3u8"},
+  {name:"Nikki",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1778083459294.png",group:"Kids",url:"https://nomawnoijl.gpcdn.net/akash/nikky/playlist.m3u8"},
+  {name:"Originals",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1778085327477.png",group:"Movies",url:"https://nomawnoijl.gpcdn.net/akash/originals/playlist.m3u8"},
+  {name:"Crazy Ex",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1778085745609.png",group:"Sports",url:"https://nomawnoijl.gpcdn.net/akash/crazy_ex/playlist.m3u8"},
+  {name:"Delicious",logo:"https://tstatic.akash-go.com/cms-ui/images/custom-content/1778086478755.png",group:"Infotainment",url:"https://nomawnoijl.gpcdn.net/akash/delicious/playlist.m3u8"},
+  {name:"Deshi TV",logo:"",group:"Bangla",url:"https://deshitv.deshitv24.net/live/myStream/playlist.m3u8"},
+  {name:"Boishakhi TV",logo:"",group:"Bangla",url:"https://boishakhi.sonarbanglatv.com/boishakhi/boishakhitv/index.m3u8"},
+  {name:"Rongeen TV",logo:"",group:"Kids",url:"https://server.thelegitpro.in/rongeentv/rongeentv/tracks-v1a1/mono.m3u8"},
+  // International News
+  {name:"DW News",logo:"",group:"Int'l News",url:"https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/stream02/streamPlaylist.m3u8"},
+  {name:"DW English",logo:"",group:"Int'l News",url:"https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8"},
+  {name:"France 24 English",logo:"",group:"Int'l News",url:"https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_2300.m3u8"},
+  {name:"TRT World",logo:"",group:"Int'l News",url:"https://tv-trtworld.medya.trt.com.tr/master.m3u8"},
+  {name:"Al Jazeera Int'l",logo:"",group:"Int'l News",url:"https://owrcovcrpy.gpcdn.net/bpk-tv/1721/output/index.m3u8"},
+  {name:"NDTV English",logo:"",group:"Int'l News",url:"https://ndtv24x7elemarchana.akamaized.net/hls/live/2003678/ndtv24x7/master.m3u8"},
+  {name:"Press TV Iran",logo:"",group:"Int'l News",url:"https://live.presstv.ir/hls/presstv_5_482/index.m3u8"},
+  // Sports
+  {name:"Bein Sports 1",logo:"",group:"Sports",url:"https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg02873-kravemedia-mtrspt1-distrotv/playlist.m3u8"},
+  {name:"TNT Sports ARG",logo:"",group:"Sports",url:"https://1nyaler.streamhostingcdn.top/stream/30/index.m3u8"},
+  {name:"Red Bull TV",logo:"",group:"Sports",url:"http://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master_3360.m3u8"},
+  {name:"Real Madrid TV",logo:"",group:"Sports",url:"https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/bitrate_3.m3u8"},
+  {name:"Sport Italia",logo:"",group:"Sports",url:"https://amg01370-italiansportcom-sportitalia-rakuten-3hmdb.amagi.tv/amRdirect/ads_pod_type=playerpage_midroll&ads_env=prod&ads_ppid=&ads_rtvid=271861&ads_streaming_id=4f185419-74f6-4564-8ea9-4cdc60746e2f&ads_amagi_channel=781&ads_device_type=web&ads_device_model=&ads_device_year=&ads_player_width=&ads_rtv_content_language=ita&ads_market=it&ads_rtv_content_id=3741&ads_device_make=&ads_user_type=visitor&ads_content_classification=6&ads_gdpr_consent=&ads_device_lmt=1&ads_player_height=&uid=1gnmqg5gu-qsvc-bfo-gaq3-3dgjgexshpe/hls/amagi_hls_data_rakutenAA-sportitalia-rakuten/CDN/1920x1080_4540800/chunklist.m3u8"},
+  {name:"AYM Sports",logo:"",group:"Sports",url:"https://aym-as.otteravision.com/aym/as/as.m3u8"},
+  {name:"PTV Sports",logo:"",group:"Sports",url:"http://119.156.228.231:9983/stream/channelid/679185749?ticket=DED82FB8AE85893524A1035AAE7CD187020FFA04&profile=pass"},
+  // Islamic
+  {name:"Madani TV",logo:"",group:"Islamic",url:"https://streaming.madanichannel.tv/static/streaming-playlists/hls/d3e49b76-ac06-4689-a641-9200445b647f/master.m3u8"},
+  {name:"Al Ekhbaria",logo:"",group:"Islamic",url:"https://cdn-globecast.akamaized.net/live/eds/al_ekhbariya/hls_roku/index.m3u8"},
+  {name:"Quran Radio SMC",logo:"",group:"Islamic",url:"https://live.kwikmotion.com/smcquranlive/quranradiolive/playlist.m3u8"},
+  {name:"Sunnah TV",logo:"",group:"Islamic",url:"http://m.live.net.sa:1935/live/sunnah/playlist.m3u8"},
+  // Kids
+  {name:"Cartoon Network",logo:"",group:"Kids",url:"https://live20.bozztv.com/giatvplayout7/giatv-209624/index.m3u8"},
+  {name:"BBC Cbeebies",logo:"",group:"Kids",url:"https://live20.bozztv.com/giatvplayout7/giatv-209622/index.m3u8"},
+  {name:"PBS Kids",logo:"",group:"Kids",url:"https://2-fss-2.streamhoster.com/pl_140/amlst:200914-1298290/playlist.m3u8"},
+  // Cartoon
+  {name:"Gopal Bhar TV",logo:"",group:"Cartoon",url:"https://live20.bozztv.com/giatvplayout7/giatv-209611/tracks-v1a1/mono.ts.m3u8"},
+  {name:"Tom & Jerry TV",logo:"",group:"Cartoon",url:"https://live20.bozztv.com/giatvplayout7/giatv-208314/tracks-v1a1/mono.ts.m3u8"},
+  {name:"Doraemon TV",logo:"",group:"Cartoon",url:"https://live20.bozztv.com/giatvplayout7/giatv-209902/tracks-v1a1/mono.ts.m3u8"},
+  {name:"Mr Bean Animated",logo:"",group:"Cartoon",url:"https://amg00627-amg00627c29-rakuten-it-3989.playouts.now.amagi.tv/playlist/amg00627-banijayfast-mrbeanitcc-rakutenit/playlist.m3u8"},
+  // Indian Bangla
+  {name:"Kolkata TV",logo:"",group:"Indian Bangla",url:"https://cdn.ottlive.co.in/kolkatatv/index.m3u8"},
+  {name:"R Plus News",logo:"",group:"Indian Bangla",url:"https://thelegitpro.in/pntv/rplusnews24x7/tracks-v1a1/mono.m3u8"},
+  // Hindi
+  {name:"Zee Action",logo:"",group:"Hindi Movies",url:"http://103.175.73.12:8080/live/270/270_0.m3u8"},
+  {name:"Zee Anmol TV",logo:"",group:"Hindi Movies",url:"http://103.175.73.12:8080/live/256/256_0.m3u8"},
+  {name:"Goldmines Bollywood",logo:"",group:"Hindi Movies",url:"http://103.175.73.12:8080/live/52/52_0.m3u8"},
+  {name:"Sheemaroo Bollywood",logo:"",group:"Hindi Movies",url:"https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg00864-shemarooenterta-shemabollywood-ono/playlist.m3u8"},
+  {name:"B4U Kadak",logo:"",group:"Hindi Movies",url:"https://cdn-2.pishow.tv/live/227/master.m3u8"},
+  // Infotainment
+  {name:"Travel XP English",logo:"",group:"Infotainment",url:"https://travelxp-travelxp-1-eu.rakuten.wurl.tv/playlist.m3u8"},
+  {name:"Real Wild",logo:"",group:"Documentary",url:"https://cdn-ue1-prod.tsv2.amagi.tv/linear/amg00426-littledotstudio-realwild-tcl/playlist.m3u8"},
+  {name:"NHK World",logo:"",group:"Int'l News",url:"http://103.175.73.12:8080/live/417/417_0.m3u8"},
+  {name:"FM Radio Spice",logo:"",group:"Radio",url:"https://stream.spicefmbd.com/stream.m3u8"},
+  // Music
+  {name:"Hindi Hits HD",logo:"",group:"Music",url:"http://146.59.253.52:8080/hindihitshd/index.m3u8"},
+  {name:"9XM",logo:"",group:"Music",url:"http://103.175.73.12:8080/live/155/155_0.m3u8"},
+  {name:"Music Mastii",logo:"",group:"Music",url:"https://live20.bozztv.com/giatvplayout7/giatv-209592/tracks-v1a1/mono.ts.m3u8"},
+  {name:"YRF Music HD",logo:"",group:"Music",url:"https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01412-xiaomiasia-yrfmusic-xiaomi/playlist.m3u8"},
+];
+
+// ── STATE ─────────────────────────────────────────────────────
+let hls = null;
+let activeIndex = -1;
+let currentCat = 'All';
+let searchQuery = '';
+
+// ── CATEGORIES ────────────────────────────────────────────────
+function buildCats() {
+  const cats = ['All', ...new Set(channels.map(c => c.group))].filter(Boolean);
+  const bar = document.getElementById('catBar');
+  bar.innerHTML = '';
+  cats.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'cat-btn' + (cat === currentCat ? ' active' : '');
+    btn.dataset.cat = cat;
+    btn.textContent = cat;
+    btn.onclick = () => {
+      currentCat = cat;
+      document.querySelectorAll('.cat-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+      render();
+    };
+    bar.appendChild(btn);
+  });
+}
+
+// ── FILTER ────────────────────────────────────────────────────
+function filtered() {
+  return channels.filter((ch, i) => {
+    const matchCat = currentCat === 'All' || ch.group === currentCat;
+    const q = searchQuery.toLowerCase();
+    const matchSearch = !q || ch.name.toLowerCase().includes(q) || (ch.group||'').toLowerCase().includes(q);
+    return matchCat && matchSearch;
+  });
+}
+
+// ── RENDER ────────────────────────────────────────────────────
+function logoOrFallback(logo, name) {
+  return logo || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1a1d24&color=00d4ff&size=64&bold=true&font-size=0.4`;
+}
+
+function render() {
+  const list = filtered();
+  const noRes = document.getElementById('noResults');
+  const gridWrap = document.getElementById('gridWrap');
+  const channelList = document.getElementById('channelList');
+
+  // Sidebar list
+  channelList.innerHTML = '';
+  list.forEach((ch, idx) => {
+    const realIdx = channels.indexOf(ch);
+    const div = document.createElement('div');
+    div.className = 'ch-item' + (realIdx === activeIndex ? ' active' : '');
+    div.innerHTML = `
+      <img class="ch-logo" src="${logoOrFallback(ch.logo, ch.name)}" alt="${ch.name}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(ch.name)}&background=1a1d24&color=00d4ff&size=64&bold=true&font-size=0.4'">
+      <div class="ch-info">
+        <div class="ch-name">${ch.name}</div>
+        <div class="ch-group">${ch.group || ''}</div>
+      </div>
+    `;
+    div.onclick = () => playChannel(realIdx);
+    channelList.appendChild(div);
+  });
+
+  // Group grid
+  const groups = currentCat === 'All'
+    ? [...new Set(list.map(c => c.group))]
+    : [currentCat];
+
+  if (list.length === 0) {
+    noRes.style.display = 'flex';
+    gridWrap.innerHTML = '';
+    gridWrap.appendChild(noRes);
+    return;
+  }
+
+  noRes.style.display = 'none';
+  gridWrap.innerHTML = '';
+
+  groups.forEach(grp => {
+    const grpChannels = list.filter(c => c.group === grp);
+    if (!grpChannels.length) return;
+
+    const title = document.createElement('div');
+    title.className = 'section-title';
+    title.textContent = grp || 'Other';
+    gridWrap.appendChild(title);
+
+    const grid = document.createElement('div');
+    grid.className = 'ch-grid';
+
+    grpChannels.forEach(ch => {
+      const realIdx = channels.indexOf(ch);
+      const card = document.createElement('div');
+      card.className = 'grid-card';
+      card.innerHTML = `
+        <img class="grid-logo" src="${logoOrFallback(ch.logo, ch.name)}" alt="${ch.name}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(ch.name)}&background=1a1d24&color=00d4ff&size=64&bold=true&font-size=0.4'">
+        <div class="grid-name">${ch.name}</div>
+        <div class="grid-group">${ch.group || ''}</div>
+      `;
+      card.onclick = () => playChannel(realIdx);
+      grid.appendChild(card);
+    });
+
+    gridWrap.appendChild(grid);
+  });
+}
+
+// ── PLAY ─────────────────────────────────────────────────────
+function playChannel(idx) {
+  activeIndex = idx;
+  const ch = channels[idx];
+
+  // Hide overlay
+  document.getElementById('playerOverlay').classList.add('hidden');
+  document.getElementById('nowName').textContent = ch.name;
+  document.getElementById('nowGroup').textContent = ch.group || '';
+  const logo = logoOrFallback(ch.logo, ch.name);
+  const nowLogo = document.getElementById('nowLogo');
+  nowLogo.src = logo;
+  nowLogo.style.display = 'block';
+  document.getElementById('statusBadge').style.display = 'inline-flex';
+  document.getElementById('copyBtn').style.display = 'inline-block';
+
+  // Scroll player into view on mobile
+  document.getElementById('player').scrollIntoView({behavior:'smooth', block:'nearest'});
+
+  // Destroy previous
+  if (hls) { hls.destroy(); hls = null; }
+  const video = document.getElementById('player');
+  video.src = '';
+
+  const url = ch.url;
+
+  if (Hls.isSupported()) {
+    hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: true,
+    });
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(()=>{}));
+    hls.on(Hls.Events.ERROR, (e, data) => {
+      if (data.fatal) {
+        // fallback: try native
+        video.src = url;
+        video.play().catch(()=>{});
+      }
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url;
+    video.addEventListener('loadedmetadata', () => video.play().catch(()=>{}));
+  } else {
+    video.src = url;
+    video.play().catch(()=>{});
+  }
+
+  render();
+}
+
+// ── COPY URL ─────────────────────────────────────────────────
+function copyUrl() {
+  if (activeIndex < 0) return;
+  navigator.clipboard.writeText(channels[activeIndex].url).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => btn.textContent = 'URL কপি', 1500);
+  });
+}
+
+// ── SEARCH ───────────────────────────────────────────────────
+document.getElementById('searchInput').addEventListener('input', e => {
+  searchQuery = e.target.value;
+  render();
+});
+
+// ── INIT ─────────────────────────────────────────────────────
+buildCats();
+render();
+</script>
+</body>
+</html>
